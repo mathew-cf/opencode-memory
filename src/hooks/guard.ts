@@ -68,18 +68,25 @@ function configuredMemoryDirLabel(memoryDir?: string): string {
   }
 }
 
+/**
+ * Records memory and session tool use without counting the call. Calls made
+ * from code mode use this: code reads their results, so they get no reminder.
+ */
+export function recordToolUse(state: SessionState, tool: string): void {
+  if (matchesToolName(tool, ["memory_search"])) state.memorySearched = true;
+  if (matchesToolName(tool, ["session_search"])) state.sessionSearched = true;
+  if (matchesToolName(tool, ["memory_save"])) {
+    state.memorySaved = true;
+    state.saveCount++;
+  }
+}
+
 export function afterToolUpdate(
   state: SessionState,
   input: { tool: string; output: string; memoryDir?: string },
 ): string | null {
   state.toolCalls++;
-
-  if (matchesToolName(input.tool, ["memory_search"])) state.memorySearched = true;
-  if (matchesToolName(input.tool, ["session_search"])) state.sessionSearched = true;
-  if (matchesToolName(input.tool, ["memory_save"])) {
-    state.memorySaved = true;
-    state.saveCount++;
-  }
+  recordToolUse(state, input.tool);
 
   // --- Nudge: search first ---
   // After 8 tool calls without at least one of memory_search / session_search,

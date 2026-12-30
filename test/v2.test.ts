@@ -92,6 +92,21 @@ test("v2 entry registers tools, skill, prompt, permissions and guard hooks", asy
     hooks.get("tool.execute.after")!(blockSubagent);
     expect(blockSubagent.result.content[0].text).toContain("Discoveries worth saving");
     expect(blockSubagent.result.content.at(-1)?.text).toContain("memory_save");
+
+    // Code reads the results of calls it makes: they get no reminder and don't count toward one.
+    for (let i = 0; i < 10; i++) {
+      const event = { tool: "read", sessionID: "code", codemode: true, status: "completed", result: { content: "{}" } };
+      hooks.get("tool.execute.after")!(event);
+      expect(event.result.content).toBe("{}");
+    }
+    // A search made from code still counts as a search.
+    const search = { tool: "memory_search", sessionID: "code", codemode: true, status: "completed", result: { content: "" } };
+    hooks.get("tool.execute.after")!(search);
+    for (let i = 0; i < 8; i++) {
+      const event = { tool: "read", sessionID: "code", status: "completed", result: { content: "file" } };
+      hooks.get("tool.execute.after")!(event);
+      if (i === 7) expect(event.result.content).toContain("without calling session_search.");
+    }
     const compact = { sessionID: "test", system: [] as any[] };
     hooks.get("session.compaction")!(compact);
     expect(compact.system[0].text).toContain("MEMORY RETROSPECTIVE");

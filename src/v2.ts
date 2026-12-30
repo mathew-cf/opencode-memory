@@ -4,7 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Plugin, Skill } from "@opencode/plugin";
 import { buildMemoryPromptAppendix } from "./config";
-import { createGuardHooks, afterToolUpdate, buildCompactionContext } from "./hooks/guard";
+import { createGuardHooks, afterToolUpdate, buildCompactionContext, recordToolUse } from "./hooks/guard";
 import { normalizeDirPath, resolveMemoryDir } from "./lib/paths";
 import type { ToolDefinition } from "./lib/tool-definition";
 import * as memory from "./tools/memory";
@@ -48,12 +48,19 @@ export default Plugin.define({
 
     await ctx.tool.hook("execute.after", (event) => {
       const state = guard.getState(event.sessionID);
+      const tool = event.tool === "subagent" ? "task" : event.tool;
+      // Code reads the results of calls it makes, so a reminder there breaks the result.
+      // OpenCode sets `codemode` from @opencode/plugin 2.7; older versions leave it out.
+      if ("codemode" in event && event.codemode === true) {
+        recordToolUse(state, tool);
+        return;
+      }
       const output = event.status === "completed" ? event.result.content : "";
       const text = typeof output === "string"
         ? output
         : output?.filter((item) => item.type === "text").map((item) => item.text).join("\n") ?? "";
       const reminder = afterToolUpdate(state, {
-        tool: event.tool === "subagent" ? "task" : event.tool,
+        tool,
         output: text,
       });
       if (reminder && event.status === "completed") {
